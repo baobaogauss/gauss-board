@@ -112,12 +112,15 @@ jobs:
           files: artifacts/*
 
       - name: Sync download URLs + SHA-256 to https://gaussboard-api.baobaoedu.com
-        if: ${{ secrets.GAUSS_ADMIN_API_KEY != '' }}
         env:
           ADMIN_KEY: ${{ secrets.GAUSS_ADMIN_API_KEY }}
           TAG: ${{ github.event.inputs.release_tag || github.ref_name }}
           REPO: ${{ github.repository }}
         run: |
+          if [ -z "$ADMIN_KEY" ]; then
+            echo "GAUSS_ADMIN_API_KEY secret not set; skipping manifest auto-sync."
+            exit 0
+          fi
           node -e '
             const fs = require("node:fs");
             const crypto = require("node:crypto");
