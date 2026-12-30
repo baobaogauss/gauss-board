@@ -31,21 +31,21 @@ jobs:
             min_os: "Windows 10 / 11 (64-bit)"
             pattern: "release/GaussBoard-Portable-v*.exe"
           - label: macOS Apple Silicon (M1-M4)
-            os: macos-latest
-            cmd: npx electron-builder --mac dmg --arm64 --publish never
+            os: ubuntu-latest
+            cmd: npx electron-builder --mac zip --arm64 --publish never
             platform_key: mac-arm64-dmg
             os_family: macos
             arch: arm64
             min_os: "macOS 12+ (Apple Silicon M1/M2/M3/M4)"
-            pattern: "release/GaussBoard-v*-arm64.dmg"
+            pattern: "release/GaussBoard-v*-arm64.zip"
           - label: macOS Intel (x64)
-            os: macos-latest
-            cmd: npx electron-builder --mac dmg --x64 --publish never
+            os: ubuntu-latest
+            cmd: npx electron-builder --mac zip --x64 --publish never
             platform_key: mac-x64-dmg
             os_family: macos
             arch: x64
             min_os: "macOS 12+ (Intel x64)"
-            pattern: "release/GaussBoard-v*-x64.dmg"
+            pattern: "release/GaussBoard-v*-x64.zip"
           - label: Linux x86_64 AppImage
             os: ubuntu-latest
             cmd: npx electron-builder --linux AppImage --x64 --publish never
@@ -131,8 +131,8 @@ jobs:
             const files = fs.readdirSync("artifacts").filter((f) => f !== "SHA256SUMS.txt");
             const defs = [
               { match: /\.exe$/i, platformKey: "win-x64-portable", osFamily: "windows", arch: "x64", minOs: "Windows 10 / 11 (64-bit)" },
-              { match: /arm64\.dmg$/i, platformKey: "mac-arm64-dmg", osFamily: "macos", arch: "arm64", minOs: "macOS 12+ (Apple Silicon M1/M2/M3/M4)" },
-              { match: /x64\.dmg$/i, platformKey: "mac-x64-dmg", osFamily: "macos", arch: "x64", minOs: "macOS 12+ (Intel x64)" },
+              { match: /arm64\.(dmg|zip)$/i, platformKey: "mac-arm64-dmg", osFamily: "macos", arch: "arm64", minOs: "macOS 12+ (Apple Silicon M1/M2/M3/M4)" },
+              { match: /x64\.(dmg|zip)$/i, platformKey: "mac-x64-dmg", osFamily: "macos", arch: "x64", minOs: "macOS 12+ (Intel x64)" },
               { match: /\.AppImage$/i, platformKey: "linux-x64-appimage", osFamily: "linux", arch: "x64", minOs: "Ubuntu 20.04+ / Fedora / Debian (x86_64)" }
             ];
             (async () => {
