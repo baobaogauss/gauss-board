@@ -31,7 +31,7 @@ jobs:
             min_os: "Windows 10 / 11 (64-bit)"
             pattern: "release/GaussBoard-Portable-v*.exe"
           - label: macOS Apple Silicon (M1-M4)
-            os: macos-14
+            os: macos-latest
             cmd: npx electron-builder --mac dmg --arm64 --publish never
             platform_key: mac-arm64-dmg
             os_family: macos
@@ -39,7 +39,7 @@ jobs:
             min_os: "macOS 12+ (Apple Silicon M1/M2/M3/M4)"
             pattern: "release/GaussBoard-v*-arm64.dmg"
           - label: macOS Intel (x64)
-            os: macos-14
+            os: macos-latest
             cmd: npx electron-builder --mac dmg --x64 --publish never
             platform_key: mac-x64-dmg
             os_family: macos
