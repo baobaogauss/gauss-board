@@ -1,0 +1,34 @@
+# Dependencies & local portable toolchains
+node_modules/
+.tools/
+.wrangler/
+.oil-ui/
+
+# Build & release artifacts (built automatically by GitHub Actions)
+dist/
+dist-electron/
+dist-web/
+release/
+
+# Large local marketing videos & temporary recordings
+marketing/
+*.mp4
+*.webm
+*.mov
+
+# Secrets, local encrypted vaults & environment files
+.env
+.env.*
+*.enc
+*.pem
+*.key
+*.bin
+gauss-board-config.enc
+gauss-account-session.bin
+
+# OS & editor junk
+.DS_Store
+Thumbs.db
+desktop.ini
+*.log
+npm-debug.log*

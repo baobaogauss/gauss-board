@@ -1,0 +1,161 @@
+name: Release Multi-OS Installers (Windows, macOS, Linux)
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: 'Version tag (e.g. v0.9.1)'
+        required: true
+        default: 'v0.9.1'
+
+permissions:
+  contents: write
+
+jobs:
+  build-installers:
+    name: Build ${{ matrix.label }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - label: Windows x64 Portable
+            os: windows-latest
+            cmd: npx electron-builder --win portable --x64 --publish never
+            platform_key: win-x64-portable
+            os_family: windows
+            arch: x64
+            min_os: "Windows 10 / 11 (64-bit)"
+            pattern: "release/GaussBoard-Portable-v*.exe"
+          - label: macOS Apple Silicon (M1-M4)
+            os: macos-14
+            cmd: npx electron-builder --mac dmg --arm64 --publish never
+            platform_key: mac-arm64-dmg
+            os_family: macos
+            arch: arm64
+            min_os: "macOS 12+ (Apple Silicon M1/M2/M3/M4)"
+            pattern: "release/GaussBoard-v*-arm64.dmg"
+          - label: macOS Intel (x64)
+            os: macos-14
+            cmd: npx electron-builder --mac dmg --x64 --publish never
+            platform_key: mac-x64-dmg
+            os_family: macos
+            arch: x64
+            min_os: "macOS 12+ (Intel x64)"
+            pattern: "release/GaussBoard-v*-x64.dmg"
+          - label: Linux x86_64 AppImage
+            os: ubuntu-latest
+            cmd: npx electron-builder --linux AppImage --x64 --publish never
+            platform_key: linux-x64-appimage
+            os_family: linux
+            arch: x64
+            min_os: "Ubuntu 20.04+ / Fedora / Debian (x86_64)"
+            pattern: "release/GaussBoard-v*-x86_64.AppImage"
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Typecheck Electron & Build renderer + electron
+        run: |
+          npx tsc -p tsconfig.electron.json --noEmit
+          npm run build
+
+      - name: Package installer (${{ matrix.label }})
+        run: ${{ matrix.cmd }}
+
+      - name: Upload build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: installer-${{ matrix.platform_key }}
+          path: ${{ matrix.pattern }}
+          if-no-files-found: error
+
+  publish-release:
+    name: Publish GitHub Release & Sync Gauss Board Web Manifest
+    needs: build-installers
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download all OS installers
+        uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+          merge-multiple: true
+
+      - name: Generate SHA256SUMS.txt
+        run: |
+          cd artifacts
+          sha256sum * > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+
+      - name: Create GitHub Release with direct download links
+        id: gh_release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ github.event.inputs.release_tag || github.ref_name }}
+          name: Gauss Board ${{ github.event.inputs.release_tag || github.ref_name }}
+          draft: false
+          prerelease: false
+          generate_release_notes: true
+          files: artifacts/*
+
+      - name: Sync download URLs + SHA-256 to https://gaussboard-api.baobaoedu.com
+        if: ${{ secrets.GAUSS_ADMIN_API_KEY != '' }}
+        env:
+          ADMIN_KEY: ${{ secrets.GAUSS_ADMIN_API_KEY }}
+          TAG: ${{ github.event.inputs.release_tag || github.ref_name }}
+          REPO: ${{ github.repository }}
+        run: |
+          node -e '
+            const fs = require("node:fs");
+            const crypto = require("node:crypto");
+            const path = require("node:path");
+            const tag = process.env.TAG;
+            const version = tag.replace(/^v/, "");
+            const repo = process.env.REPO;
+            const files = fs.readdirSync("artifacts").filter((f) => f !== "SHA256SUMS.txt");
+            const defs = [
+              { match: /\.exe$/i, platformKey: "win-x64-portable", osFamily: "windows", arch: "x64", minOs: "Windows 10 / 11 (64-bit)" },
+              { match: /arm64\.dmg$/i, platformKey: "mac-arm64-dmg", osFamily: "macos", arch: "arm64", minOs: "macOS 12+ (Apple Silicon M1/M2/M3/M4)" },
+              { match: /x64\.dmg$/i, platformKey: "mac-x64-dmg", osFamily: "macos", arch: "x64", minOs: "macOS 12+ (Intel x64)" },
+              { match: /\.AppImage$/i, platformKey: "linux-x64-appimage", osFamily: "linux", arch: "x64", minOs: "Ubuntu 20.04+ / Fedora / Debian (x86_64)" }
+            ];
+            (async () => {
+              for (const file of files) {
+                const def = defs.find((d) => d.match.test(file));
+                if (!def) continue;
+                const full = path.join("artifacts", file);
+                const buf = fs.readFileSync(full);
+                const sha256 = crypto.createHash("sha256").update(buf).digest("hex");
+                const downloadUrl = `https://github.com/${repo}/releases/download/${tag}/${encodeURIComponent(file)}`;
+                const res = await fetch("https://gaussboard-api.baobaoedu.com/api/admin/downloads/upsert", {
+                  method: "POST",
+                  headers: { "Content-Type": "application/json", "X-Admin-Key": process.env.ADMIN_KEY },
+                  body: JSON.stringify({
+                    platformKey: def.platformKey,
+                    version,
+                    osFamily: def.osFamily,
+                    arch: def.arch,
+                    fileName: file,
+                    sizeBytes: buf.length,
+                    sha256,
+                    minOs: def.minOs,
+                    downloadUrl
+                  })
+                });
+                console.log(def.platformKey, res.status, await res.text());
+              }
+            })();
+          '
